@@ -1,6 +1,6 @@
 {
   "name": "scrolls",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Search every Claude Code session you've ever had — local hybrid semantic search over your transcripts, zero LLM cost",
   "license": "Apache-2.0",
   "repository": {
@@ -18,7 +18,7 @@
   "dependencies": {
     "@huggingface/transformers": "^3.5.0",
     "@modelcontextprotocol/sdk": "^1.12.0",
-    "better-sqlite3": "^11.10.0",
+    "better-sqlite3": "^13.2.0",
     "sqlite-vec": "^0.1.6",
     "zod": "^3.25.0"
   },

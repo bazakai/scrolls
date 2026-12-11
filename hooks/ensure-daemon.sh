@@ -80,6 +80,31 @@ if daemon_healthy; then
   exit 0
 fi
 
-nohup node "$PROJECT_DIR/dist/daemon.js" >>"$LOG_FILE" 2>&1 &
+start_daemon() {
+  nohup node "$PROJECT_DIR/dist/daemon.js" >>"$LOG_FILE" 2>&1 &
+  local pid=$!
+  for _ in $(seq 1 30); do
+    daemon_healthy && return 0
+    kill -0 "$pid" 2>/dev/null || return 1
+    sleep 0.5
+  done
+  kill -0 "$pid" 2>/dev/null
+}
 
+if start_daemon; then
+  exit 0
+fi
+
+# A Node upgrade leaves the native sqlite binding built for the old ABI; the
+# daemon then dies on every start and each ingest hook fails with curl exit 7.
+if tail -20 "$LOG_FILE" | grep -q NODE_MODULE_VERSION; then
+  echo "$(date -u +%FT%TZ) native module built for another Node ABI, rebuilding better-sqlite3" >>"$LOG_FILE"
+  (cd "$PROJECT_DIR" && npm rebuild better-sqlite3 >>"$LOG_FILE" 2>&1) || true
+  start_daemon && exit 0
+fi
+
+# Hooks run in the background, so a dead daemon is otherwise invisible.
+reason="$(grep -m1 -E '^fatal:' <(tail -40 "$LOG_FILE") | cut -c1-200 || true)"
+printf '{"systemMessage":"scrolls daemon failed to start: %s (log: %s)"}\n' \
+  "$(printf %s "${reason:-no fatal line logged}" | sed 's/\\/\\\\/g; s/"/\\"/g')" "$LOG_FILE"
 exit 0
