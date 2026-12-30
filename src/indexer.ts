@@ -33,16 +33,16 @@ function readNewLines({
   try {
     const stat = fstatSync(fd);
     const mtime = Math.floor(stat.mtimeMs);
-    const fileSize = Math.min(stat.size, end);
 
-    if (fileSize < offset) {
+    if (stat.size < offset) {
       return { lines: [], newOffset: 0, mtime };
     }
-    if (fileSize === offset) {
+    const unread = Math.min(stat.size, end) - offset;
+    // Negative when another process has already indexed past this pass's end.
+    if (unread <= 0) {
       return { lines: [], newOffset: offset, mtime };
     }
 
-    const unread = fileSize - offset;
     let toRead = Math.min(unread, MAX_READ_BYTES);
     let buf: Buffer;
     let lastNewline: number;
