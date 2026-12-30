@@ -32,7 +32,7 @@ That's it. Ask Claude things like *"search my past sessions for the cookie-banne
 | | |
 |---|---|
 | OS / runtime | macOS or Linux, Node.js >= 20, `bash` + `curl` (hooks) |
-| GPU | **not needed** — embeddings run on CPU, and this workload is not compute-bound |
+| GPU | **not needed** — embeddings run on CPU, capped at 2 threads |
 | Python / Ollama / MLX / Docker | **not needed** — the model runs in-process via ONNX ([details](docs/models-and-runtime.md)) |
 | API keys / accounts | **none** — scrolls never calls an LLM or any service |
 | Network | one-time ~90MB model download from HuggingFace on first run; fully offline after |
@@ -67,10 +67,10 @@ hooks/ingest.sh  ──POST /ingest──▶  daemon (localhost:48642)
 
 Two processes, deliberately separate:
 
-- **Daemon** — one long-lived background process, the only writer. Started lazily by the `SessionStart` hook (no launchd/systemd; it survives reboots because the next session start brings it back). On startup it runs an idempotent backfill sweep, so anything written while it was down is caught up.
+- **Daemon** — one long-lived background process, the only writer. Started lazily by the `SessionStart` hook (no launchd/systemd; it survives reboots because the next session start brings it back). At startup and every 10 minutes it runs an idempotent backfill sweep, which picks up what the hooks never report: subagent transcripts, headless sessions, and anything written while it was down.
 - **MCP server** — one per Claude session, spawned and managed by Claude Code. Opens the database read-only and serves search. Works even when the daemon is down. The embedding model loads lazily on the first search, so idle sessions cost nothing.
 
-Everything runs on your machine. The embedding model (~25MB ONNX) is downloaded once from HuggingFace and runs on CPU — fast enough to backfill 150k chunks in minutes, because this workload is not compute-bound.
+Everything runs on your machine. The embedding model (~25MB ONNX) is downloaded once from HuggingFace and runs on CPU, capped at 2 threads (`SCROLLS_THREADS`), so a large first backfill runs for hours in the background instead of taking over the machine.
 
 ## MCP tools
 
@@ -125,6 +125,7 @@ All optional, via environment variables:
 | `SCROLLS_RELEVANCE_FLOOR`| `1.15`                     | Cosine-distance cutoff for results   |
 | `SCROLLS_CANDIDATE_LIMIT`| `40`                       | Retrieval depth per search branch    |
 | `SCROLLS_RRF_K`          | `60`                       | Reciprocal rank fusion constant      |
+| `SCROLLS_THREADS`        | `2`                        | CPU threads for embedding (2 ≈ 200%) |
 
 The daemon binds to `127.0.0.1` only, rejects requests carrying an `Origin`/`Referer` header (CSRF/DNS-rebinding hardening), and only ingests `.jsonl` paths that resolve inside the projects directory.
 

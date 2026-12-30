@@ -7,7 +7,7 @@ scrolls runs one background process per machine. This page is everything a skept
 Four jobs, nothing else:
 
 1. Receives "this transcript changed" pings from the hooks (`POST /ingest`) and indexes the new bytes after a 1.5s debounce.
-2. Runs an idempotent catch-up sweep over all transcripts at startup (recovers anything written while it was down).
+2. Runs an idempotent catch-up sweep over all transcripts at startup and every 10 minutes after the last one finished. It picks up what the hooks never report: subagent transcripts, headless sessions, and anything written while the daemon was down.
 3. Serves `GET /health` and `GET /stats` so you (and the MCP `index_status` tool) can see what it's doing.
 4. Accepts `POST /backfill` to index history on demand.
 
@@ -36,7 +36,7 @@ Hardening: requests carrying an `Origin` or `Referer` header are rejected (a bro
 ## Resource usage
 
 - **RAM:** ~200-300MB RSS once the embedding model is loaded.
-- **CPU:** bursts during indexing (seconds per session's worth of new content), effectively zero at idle.
+- **CPU:** embedding is capped at 2 threads, about 200% (override: `SCROLLS_THREADS`); effectively zero at idle.
 - **Disk:** the index grows ~50-60MB per 1,000 sessions.
 
 ## Verifying it's healthy

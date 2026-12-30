@@ -1,7 +1,9 @@
 import { readdirSync, statSync, existsSync } from "fs";
 import { join } from "path";
+import { setImmediate as yieldToEventLoop } from "timers/promises";
 import { PROJECTS_DIR } from "./config.js";
 import { indexFile } from "./indexer.js";
+const FILES_PER_YIELD = 200;
 function findJsonlFiles(dir) {
     const results = [];
     if (!existsSync(dir))
@@ -43,13 +45,16 @@ export async function backfill({ db, options, }) {
     const start = Date.now();
     let chunksAdded = 0;
     let errors = 0;
+    const selectFile = db.prepare("SELECT byte_offset, mtime FROM files WHERE path = ?");
     for (let i = 0; i < files.length; i++) {
+        // A long run of unchanged files never awaits, and a blocked /health makes
+        // ensure-daemon.sh start a second daemon.
+        if (i % FILES_PER_YIELD === 0)
+            await yieldToEventLoop();
         const path = files[i];
         try {
             const stat = statSync(path);
-            const existing = db
-                .prepare("SELECT byte_offset, mtime FROM files WHERE path = ?")
-                .get(path);
+            const existing = selectFile.get(path);
             if (existing &&
                 existing.byte_offset >= stat.size &&
                 existing.mtime === Math.floor(stat.mtimeMs)) {
