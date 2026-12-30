@@ -20,7 +20,7 @@ deps_ready() {
 # second daemon would only die on it.
 daemon_healthy() {
   local rc=0
-  curl -s -m 1 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 || rc=$?
+  curl -s -m 1 --noproxy '*' "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 || rc=$?
   [ "$rc" -eq 0 ] || [ "$rc" -eq 28 ]
 }
 

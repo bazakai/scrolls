@@ -329,22 +329,31 @@ export function getSessionWindow({
 
   // Sidechain transcripts (agent-*.jsonl) share the parent's session_id, so a
   // window must stay within the anchor's own transcript file or main-thread
-  // and subagent chunks interleave. Empty source = pre-1.0 rows; no filter.
+  // and subagent chunks interleave. The files also share one seq counter, so
+  // neighbors are counted in rows: a seq range could hold only the other file's
+  // chunks. Empty source = pre-1.0 rows; no filter.
   const rows = db
-    .prepare<unknown[], ChunkRow>(
-      `SELECT id, uuid, session_id, kind, text, ts, seq
-       FROM chunks
-       WHERE session_id = ? AND seq >= ? AND seq <= ?
-         AND (source = ? OR ? = '')
+    .prepare<Record<string, unknown>, ChunkRow>(
+      `SELECT * FROM (
+         SELECT id, uuid, session_id, kind, text, ts, seq
+         FROM chunks
+         WHERE session_id = @sessionId AND seq <= @seq
+           AND (source = @source OR @source = '')
+         ORDER BY seq DESC
+         LIMIT @radius + 1
+       )
+       UNION ALL
+       SELECT * FROM (
+         SELECT id, uuid, session_id, kind, text, ts, seq
+         FROM chunks
+         WHERE session_id = @sessionId AND seq > @seq
+           AND (source = @source OR @source = '')
+         ORDER BY seq ASC
+         LIMIT @radius
+       )
        ORDER BY seq ASC`,
     )
-    .all(
-      sessionId,
-      anchor.seq - radius,
-      anchor.seq + radius,
-      anchor.source,
-      anchor.source,
-    ) as ChunkRow[];
+    .all({ sessionId, radius, seq: anchor.seq, source: anchor.source });
 
   return rows.map((r) => ({
     seq: r.seq,

@@ -1,15 +1,15 @@
-import { openSync, readSync, fstatSync, closeSync } from "fs";
+import { openSync, readSync, fstatSync, statSync, closeSync } from "fs";
 import { basename } from "path";
 import { parseLine, projectFromPath } from "./parser.js";
 import { embedBatch } from "./embedder.js";
 // Transcripts can outgrow the longest string Node can hold (~512MB).
 const MAX_READ_BYTES = 64 * 1024 * 1024;
-function readNewLines({ path, offset }) {
+function readNewLines({ path, offset, end, }) {
     const fd = openSync(path, "r");
     try {
         const stat = fstatSync(fd);
         const mtime = Math.floor(stat.mtimeMs);
-        const fileSize = stat.size;
+        const fileSize = Math.min(stat.size, end);
         if (fileSize < offset) {
             return { lines: [], newOffset: 0, mtime };
         }
@@ -62,7 +62,7 @@ function deleteChunksByFile({ db, fileStem, }) {
     db.prepare(`DELETE FROM chunks_fts WHERE rowid IN (${ph})`).run(...ids);
     db.prepare(`DELETE FROM chunks WHERE id IN (${ph})`).run(...ids);
 }
-async function runIndexFile({ db, path, }) {
+async function runIndexFile({ db, path, end, }) {
     const existing = db
         .prepare("SELECT byte_offset FROM files WHERE path = ?")
         .get(path);
@@ -70,12 +70,13 @@ async function runIndexFile({ db, path, }) {
     const { lines, newOffset, mtime } = readNewLines({
         path,
         offset: startOffset,
+        end,
     });
     // File was truncated/rotated — reset from zero
     if (newOffset === 0 && startOffset > 0) {
         deleteChunksByFile({ db, fileStem: basename(path, ".jsonl") });
         db.prepare("DELETE FROM files WHERE path = ?").run(path);
-        return runIndexFile({ db, path });
+        return runIndexFile({ db, path, end });
     }
     if (lines.length === 0) {
         db.prepare("INSERT OR IGNORE INTO files (path, byte_offset, mtime, last_indexed_at) VALUES (?, ?, ?, ?)").run(path, newOffset, mtime, Date.now());
@@ -140,9 +141,12 @@ async function runIndexFile({ db, path, }) {
     return { chunksAdded, bytesRead: newOffset - startOffset };
 }
 async function indexToEnd(args) {
+    // Lines appended during the pass wait for the next one, so a busy transcript
+    // cannot hold up the others.
+    const end = statSync(args.path).size;
     const total = { chunksAdded: 0, bytesRead: 0 };
     for (;;) {
-        const { chunksAdded, bytesRead } = await runIndexFile(args);
+        const { chunksAdded, bytesRead } = await runIndexFile({ ...args, end });
         if (bytesRead === 0)
             return total;
         total.chunksAdded += chunksAdded;

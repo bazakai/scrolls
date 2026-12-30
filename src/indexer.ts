@@ -1,4 +1,4 @@
-import { openSync, readSync, fstatSync, closeSync } from "fs";
+import { openSync, readSync, fstatSync, statSync, closeSync } from "fs";
 import { basename } from "path";
 import type Database from "better-sqlite3";
 import { parseLine, projectFromPath, type ParsedChunk } from "./parser.js";
@@ -16,7 +16,15 @@ export interface IndexResult {
   bytesRead: number;
 }
 
-function readNewLines({ path, offset }: { path: string; offset: number }): {
+function readNewLines({
+  path,
+  offset,
+  end,
+}: {
+  path: string;
+  offset: number;
+  end: number;
+}): {
   lines: string[];
   newOffset: number;
   mtime: number;
@@ -25,7 +33,7 @@ function readNewLines({ path, offset }: { path: string; offset: number }): {
   try {
     const stat = fstatSync(fd);
     const mtime = Math.floor(stat.mtimeMs);
-    const fileSize = stat.size;
+    const fileSize = Math.min(stat.size, end);
 
     if (fileSize < offset) {
       return { lines: [], newOffset: 0, mtime };
@@ -104,9 +112,11 @@ function deleteChunksByFile({
 async function runIndexFile({
   db,
   path,
+  end,
 }: {
   db: Database.Database;
   path: string;
+  end: number;
 }): Promise<IndexResult> {
   const existing = db
     .prepare("SELECT byte_offset FROM files WHERE path = ?")
@@ -116,13 +126,14 @@ async function runIndexFile({
   const { lines, newOffset, mtime } = readNewLines({
     path,
     offset: startOffset,
+    end,
   });
 
   // File was truncated/rotated — reset from zero
   if (newOffset === 0 && startOffset > 0) {
     deleteChunksByFile({ db, fileStem: basename(path, ".jsonl") });
     db.prepare("DELETE FROM files WHERE path = ?").run(path);
-    return runIndexFile({ db, path });
+    return runIndexFile({ db, path, end });
   }
 
   if (lines.length === 0) {
@@ -230,9 +241,12 @@ async function indexToEnd(args: {
   db: Database.Database;
   path: string;
 }): Promise<IndexResult> {
+  // Lines appended during the pass wait for the next one, so a busy transcript
+  // cannot hold up the others.
+  const end = statSync(args.path).size;
   const total: IndexResult = { chunksAdded: 0, bytesRead: 0 };
   for (;;) {
-    const { chunksAdded, bytesRead } = await runIndexFile(args);
+    const { chunksAdded, bytesRead } = await runIndexFile({ ...args, end });
     if (bytesRead === 0) return total;
     total.chunksAdded += chunksAdded;
     total.bytesRead += bytesRead;
