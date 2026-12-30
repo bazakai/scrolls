@@ -41,16 +41,6 @@ export async function preloadModel(): Promise<void> {
   await getPipeline();
 }
 
-let lastRun: Promise<unknown> = Promise.resolve();
-
-// Each concurrent run adds its own calling thread on top of the thread cap, so
-// the live queue and the sweep take turns, one batch at a time.
-function runExclusive<T>(run: () => Promise<T>): Promise<T> {
-  const result = lastRun.then(run);
-  lastRun = result.catch(() => {});
-  return result;
-}
-
 export async function embedBatch(texts: string[]): Promise<Float32Array[]> {
   const p = await getPipeline();
   const results: Float32Array[] = [];
@@ -58,9 +48,7 @@ export async function embedBatch(texts: string[]): Promise<Float32Array[]> {
   for (let i = 0; i < texts.length; i += BATCH_SIZE) {
     const batch = texts.slice(i, i + BATCH_SIZE);
     // output is a single Tensor with dims [batchSize, EMBEDDING_DIMS]
-    const output = await runExclusive(() =>
-      p(batch, { pooling: "mean", normalize: true }),
-    );
+    const output = await p(batch, { pooling: "mean", normalize: true });
     const flat = output.data as Float32Array;
     const dims = EMBEDDING_DIMS;
 

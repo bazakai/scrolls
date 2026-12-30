@@ -2,6 +2,8 @@ import { openSync, readSync, fstatSync, closeSync } from "fs";
 import { basename } from "path";
 import { parseLine, projectFromPath } from "./parser.js";
 import { embedBatch } from "./embedder.js";
+// Transcripts can outgrow the longest string Node can hold (~512MB).
+const MAX_READ_BYTES = 64 * 1024 * 1024;
 function readNewLines({ path, offset }) {
     const fd = openSync(path, "r");
     try {
@@ -14,17 +16,27 @@ function readNewLines({ path, offset }) {
         if (fileSize === offset) {
             return { lines: [], newOffset: offset, mtime };
         }
-        const toRead = fileSize - offset;
-        const buf = Buffer.allocUnsafe(toRead);
-        readSync(fd, buf, 0, toRead, offset);
-        const raw = buf.toString("utf8");
-        const lastNewline = raw.lastIndexOf("\n");
+        const unread = fileSize - offset;
+        let toRead = Math.min(unread, MAX_READ_BYTES);
+        let buf;
+        let lastNewline;
+        for (;;) {
+            buf = Buffer.allocUnsafe(toRead);
+            const bytesRead = readSync(fd, buf, 0, toRead, offset);
+            buf = buf.subarray(0, bytesRead);
+            lastNewline = buf.lastIndexOf("\n");
+            if (lastNewline !== -1 || toRead === unread)
+                break;
+            toRead = Math.min(unread, toRead * 2);
+        }
         if (lastNewline === -1) {
             return { lines: [], newOffset: offset, mtime };
         }
-        const complete = raw.slice(0, lastNewline);
-        const lines = complete.split("\n").filter((l) => l.trim().length > 0);
-        const newOffset = offset + Buffer.byteLength(complete, "utf8") + 1;
+        const lines = buf
+            .toString("utf8", 0, lastNewline)
+            .split("\n")
+            .filter((l) => l.trim().length > 0);
+        const newOffset = offset + lastNewline + 1;
         return { lines, newOffset, mtime };
     }
     finally {
@@ -127,16 +139,27 @@ async function runIndexFile({ db, path, }) {
     }
     return { chunksAdded, bytesRead: newOffset - startOffset };
 }
+async function indexToEnd(args) {
+    const total = { chunksAdded: 0, bytesRead: 0 };
+    for (;;) {
+        const { chunksAdded, bytesRead } = await runIndexFile(args);
+        if (bytesRead === 0)
+            return total;
+        total.chunksAdded += chunksAdded;
+        total.bytesRead += bytesRead;
+    }
+}
 const inFlight = new Map();
 export function indexFile({ db, path, }) {
     // Single-flight per path: concurrent callers (ingest queue, backfill) are chained
     // so only one indexing pass per path runs at a time within this process.
     const prev = inFlight.get(path) ?? Promise.resolve();
-    const run = prev.catch(() => { }).then(() => runIndexFile({ db, path }));
+    const run = prev.catch(() => { }).then(() => indexToEnd({ db, path }));
     inFlight.set(path, run);
-    run.finally(() => {
+    const release = () => {
         if (inFlight.get(path) === run)
             inFlight.delete(path);
-    });
+    };
+    run.then(release, release);
     return run;
 }

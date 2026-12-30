@@ -15,8 +15,13 @@ deps_ready() {
   [ -d "$PROJECT_DIR/node_modules" ] && [ ! -f "$INSTALLING_SENTINEL" ]
 }
 
+# Embedding blocks the daemon's event loop, so a busy daemon can miss the 1s
+# limit. curl's timeout (28) still means something holds the port, and starting a
+# second daemon would only die on it.
 daemon_healthy() {
-  curl -s -m 1 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1
+  local rc=0
+  curl -s -m 1 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] || [ "$rc" -eq 28 ]
 }
 
 # Fast path. Deps must be checked even when the daemon is healthy: the MCP
