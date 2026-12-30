@@ -74,9 +74,9 @@ async function main() {
   preloadModel().catch((err) => log(`model load error: ${err}`));
 
   // Hooks name only the main session's transcript, and sessions that run without
-  // hooks name none, so subagent and headless transcripts are only ever indexed
-  // here, as is anything written while the daemon was down. Unchanged files are
-  // skipped by offset/mtime.
+  // hooks name none, so those transcripts are only ever indexed here, as is
+  // anything written while the daemon was down. Unchanged files are skipped by
+  // offset/mtime.
   async function sweepForever(): Promise<void> {
     for (;;) {
       await backfill({ db, options: { log } }).catch((err) =>

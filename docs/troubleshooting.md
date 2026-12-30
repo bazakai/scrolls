@@ -37,7 +37,7 @@ rm ~/.claude/scrolls/index.db*
 ./hooks/ensure-daemon.sh        # startup sweep reindexes everything
 ```
 
-Expect a full rebuild of ~10k sessions to take tens of minutes of background CPU.
+Expect a full rebuild of ~10k sessions to take about four hours of background CPU.
 
 ## "It's slow" / high resource usage
 

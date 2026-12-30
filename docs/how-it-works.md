@@ -34,7 +34,7 @@ hooks/ingest.sh ── POST {transcript_path} ──▶ daemon (127.0.0.1:48642)
 ## Components and processes
 
 - **Hooks** (bash + curl, fire-and-forget, `async: true`): tell the daemon "this transcript changed". They never block your session; a dropped event is harmless because indexing is offset-based and the next event (or the daemon's startup sweep) catches up.
-- **Daemon** (one per machine): the only process that writes the index. Started lazily by `SessionStart`; survives nothing (no launchd/systemd) and doesn't need to - the next session start brings it back, and its startup backfill sweep recovers anything written while it was down. Details in [the-daemon.md](the-daemon.md).
+- **Daemon** (one per machine): the only process that writes the index. Started lazily by `SessionStart`; survives nothing (no launchd/systemd) and doesn't need to - the next session start brings it back, and its backfill sweep, at startup and every 10 minutes, recovers anything the hooks did not report. Details in [the-daemon.md](the-daemon.md).
 - **MCP server** (one per Claude session, managed by Claude Code): read-only access to the index. Search works even when the daemon is down; you just won't get brand-new content until it returns.
 
 ## What gets captured

@@ -67,10 +67,10 @@ hooks/ingest.sh  ──POST /ingest──▶  daemon (localhost:48642)
 
 Two processes, deliberately separate:
 
-- **Daemon** — one long-lived background process, the only writer. Started lazily by the `SessionStart` hook (no launchd/systemd; it survives reboots because the next session start brings it back). At startup and every 10 minutes it runs an idempotent backfill sweep, which picks up what the hooks never report: subagent transcripts, headless sessions, and anything written while it was down.
+- **Daemon** — one long-lived background process, the only writer. Started lazily by the `SessionStart` hook (no launchd/systemd; it survives reboots because the next session start brings it back). At startup and every 10 minutes it runs an idempotent backfill sweep, which picks up what the hooks never report: subagent transcripts, sessions that run without hooks, and anything written while it was down.
 - **MCP server** — one per Claude session, spawned and managed by Claude Code. Opens the database read-only and serves search. Works even when the daemon is down. The embedding model loads lazily on the first search, so idle sessions cost nothing.
 
-Everything runs on your machine. The embedding model (~25MB ONNX) is downloaded once from HuggingFace and runs on CPU, capped at 2 threads (`SCROLLS_THREADS`), so a large first backfill runs for hours in the background instead of taking over the machine.
+Everything runs on your machine. The embedding model (~25MB ONNX) is downloaded once from HuggingFace and runs on CPU, capped at 2 threads, so a large first backfill runs for hours in the background instead of taking over the machine.
 
 ## MCP tools
 
@@ -125,7 +125,6 @@ All optional, via environment variables:
 | `SCROLLS_RELEVANCE_FLOOR`| `1.15`                     | Cosine-distance cutoff for results   |
 | `SCROLLS_CANDIDATE_LIMIT`| `40`                       | Retrieval depth per search branch    |
 | `SCROLLS_RRF_K`          | `60`                       | Reciprocal rank fusion constant      |
-| `SCROLLS_THREADS`        | `2`                        | CPU threads for embedding (2 ≈ 200%) |
 
 The daemon binds to `127.0.0.1` only, rejects requests carrying an `Origin`/`Referer` header (CSRF/DNS-rebinding hardening), and only ingests `.jsonl` paths that resolve inside the projects directory.
 

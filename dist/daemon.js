@@ -57,9 +57,9 @@ async function main() {
     // Start model loading in background — don't block /health
     preloadModel().catch((err) => log(`model load error: ${err}`));
     // Hooks name only the main session's transcript, and sessions that run without
-    // hooks name none, so subagent and headless transcripts are only ever indexed
-    // here, as is anything written while the daemon was down. Unchanged files are
-    // skipped by offset/mtime.
+    // hooks name none, so those transcripts are only ever indexed here, as is
+    // anything written while the daemon was down. Unchanged files are skipped by
+    // offset/mtime.
     async function sweepForever() {
         for (;;) {
             await backfill({ db, options: { log } }).catch((err) => log(`sweep error: ${err}`));

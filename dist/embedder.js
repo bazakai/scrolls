@@ -1,5 +1,6 @@
-import { MODEL_ID, EMBEDDING_DIMS, EMBEDDING_THREADS } from "./config.js";
+import { MODEL_ID, EMBEDDING_DIMS } from "./config.js";
 const BATCH_SIZE = 16;
+const EMBEDDING_THREADS = 2;
 let pipeline = null;
 let loadingPromise = null;
 let modelState = "loading";
@@ -19,7 +20,6 @@ async function getPipeline() {
             // spin at full CPU between batches.
             session_options: {
                 intraOpNumThreads: EMBEDDING_THREADS,
-                interOpNumThreads: 1,
                 extra: { session: { intra_op: { allow_spinning: "0" } } },
             },
         }));
