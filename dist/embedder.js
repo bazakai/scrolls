@@ -1,5 +1,6 @@
 import { MODEL_ID, EMBEDDING_DIMS } from "./config.js";
 const BATCH_SIZE = 16;
+const EMBEDDING_THREADS = 2;
 let pipeline = null;
 let loadingPromise = null;
 let modelState = "loading";
@@ -15,6 +16,12 @@ async function getPipeline() {
         const { pipeline: createPipeline } = await import("@huggingface/transformers");
         const p = (await createPipeline("feature-extraction", MODEL_ID, {
             dtype: "fp32",
+            // ONNX Runtime otherwise takes a thread per core, and its idle threads
+            // spin at full CPU between batches.
+            session_options: {
+                intraOpNumThreads: EMBEDDING_THREADS,
+                extra: { session: { intra_op: { allow_spinning: "0" } } },
+            },
         }));
         pipeline = p;
         modelState = "loaded";

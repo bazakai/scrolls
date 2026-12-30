@@ -2,6 +2,7 @@ import { createServer } from "http";
 import { createWriteStream, writeFileSync, realpathSync, existsSync, } from "fs";
 import { join, sep } from "path";
 import { fileURLToPath } from "url";
+import { setTimeout as sleep } from "timers/promises";
 import { openDb, initSchema, SESSION_MEMORY_DIR } from "./db.js";
 import { DAEMON_PORT, PROJECTS_DIR } from "./config.js";
 import { IndexQueue } from "./queue.js";
@@ -10,6 +11,7 @@ import { preloadModel, getModelState } from "./embedder.js";
 import { z } from "zod";
 const PORT = DAEMON_PORT;
 const HOST = "127.0.0.1";
+const SWEEP_INTERVAL_MS = 10 * 60_000;
 const PID_FILE = join(SESSION_MEMORY_DIR, "daemon.pid");
 const LOG_FILE = join(SESSION_MEMORY_DIR, "daemon.log");
 function openLog() {
@@ -54,6 +56,16 @@ async function main() {
     const queue = new IndexQueue({ db, log });
     // Start model loading in background — don't block /health
     preloadModel().catch((err) => log(`model load error: ${err}`));
+    // Hooks name only the main session's transcript, and sessions that run without
+    // hooks name none, so those transcripts are only ever indexed here, as is
+    // anything written while the daemon was down. Unchanged files are skipped by
+    // offset/mtime.
+    async function sweepForever() {
+        for (;;) {
+            await backfill({ db, options: { log } }).catch((err) => log(`sweep error: ${err}`));
+            await sleep(SWEEP_INTERVAL_MS);
+        }
+    }
     const server = createServer(async (req, res) => {
         try {
             await handleRequest(req, res, queue, db);
@@ -66,10 +78,7 @@ async function main() {
     server.listen(PORT, HOST, () => {
         log(`daemon listening on ${HOST}:${PORT}`);
         writeFileSync(PID_FILE, String(process.pid));
-        // Catch-up sweep: hook events fired while the daemon was down were dropped
-        // by ingest.sh, so transcript tails written during downtime are only ever
-        // recovered here. Idempotent — unchanged files are skipped by offset/mtime.
-        backfill({ db, options: { log } }).catch((err) => log(`startup backfill error: ${err}`));
+        void sweepForever();
     });
     // Uninstall awareness: when the install directory is deleted (plugin
     // uninstalled, checkout removed), shut down instead of running orphaned.
