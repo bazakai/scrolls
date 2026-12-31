@@ -2,7 +2,7 @@
 
 **Search every Claude Code session you've ever had.** Real hybrid retrieval — neural embeddings fused with BM25 full-text — over your raw transcripts. Local, free, and private: no API bills, no cloud, nothing leaves your machine. Install the plugin and every session can search every past session.
 
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) ![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen) ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) ![Node](https://img.shields.io/badge/node-%3E%3D22.12-brightgreen) ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)
 
 *Why this and not claude-mem / episodic-memory / native memory — and why you might NOT want it: [docs/why-scrolls.md](docs/why-scrolls.md)*
 
@@ -31,7 +31,7 @@ That's it. Ask Claude things like *"search my past sessions for the cookie-banne
 
 | | |
 |---|---|
-| OS / runtime | macOS or Linux, Node.js >= 20, `bash` + `curl` (hooks) |
+| OS / runtime | macOS or Linux, Node.js >= 22.12, `bash` + `curl` (hooks) |
 | GPU | **not needed** — embeddings run on CPU, capped at 2 threads |
 | Python / Ollama / MLX / Docker | **not needed** — the model runs in-process via ONNX ([details](docs/models-and-runtime.md)) |
 | API keys / accounts | **none** — scrolls never calls an LLM or any service |
