@@ -9,3 +9,10 @@ allowBuilds:
 onlyBuiltDependencies:
   - better-sqlite3
   - onnxruntime-node
+# @huggingface/transformers 3 pins older versions with known security holes. Version 4 does not, but
+# it needs onnxruntime-node 1.24 or later, which has no Intel Mac build. 1.23.2 is the last one that
+# has it. Users install with npm, so package.json "overrides" repeats this; keep the two in sync.
+overrides:
+  adm-zip: ^0.6.3
+  onnxruntime-node: 1.23.2
+  sharp: ^0.35.5
